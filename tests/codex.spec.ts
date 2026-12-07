@@ -219,4 +219,23 @@ describe('codex checkpoints', () => {
     expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w')).toEqual({ prompt: 'two', images: [], consumed: ['u2'], resume: checkpoint.response })
     expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w', false).handoff).toContain('Assistant:\ndone')
   })
+
+  it('forks a stopped run through its interrupted turn and sends only the new message', () => {
+    const checkpoint = replayEnvelope({ kind: 'codex-agent', version: 1, threadId: 'th', turnId: 't1', cwd: '/w' })
+    const messages = [
+      { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: 'one' }] },
+      { role: 'assistant', id: 'a1', source: { kind: 'model', provider: CODEX_AGENT_PROVIDER, model: 'm', replayState: checkpoint }, content: [{ type: 'text', text: 'done' }] },
+      { role: 'user', id: 'u2', source: { kind: 'user' }, content: [{ type: 'text', text: 'plan' }] },
+      { role: 'user', id: 'u3', source: { kind: 'user' }, content: [{ type: 'text', text: 'continue' }] },
+    ] as unknown as RequestMessage[]
+    const stopped = { session: 'th2', turn: 't2', cwd: '/w', base: 'th@t1', consumed: ['u2'] }
+    const input = codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w', true, [stopped])
+    expect(input).toEqual({
+      prompt: 'continue', images: [], consumed: ['u3'], stopped: true, stoppedRequest: 'plan',
+      resume: { kind: 'codex-agent', version: 1, threadId: 'th2', turnId: 't2', cwd: '/w' },
+    })
+    // Without a turn id there is no point to fork at, so the run starts over from the checkpoint.
+    const { turn: _turn, ...noTurn } = stopped
+    expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w', true, [noTurn]).resume?.threadId).toBe('th')
+  })
 })

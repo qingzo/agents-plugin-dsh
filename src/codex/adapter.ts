@@ -34,7 +34,7 @@ import { ActivityRecorder } from '../recorder.ts'
 import type { ClipLimits } from '../records.ts'
 import { codexSandbox, handleCodexRequest, type CodexRequestContext } from './approval.ts'
 import { CodexConnection, CodexRpcError } from './connection.ts'
-import { codexTurnInput, type CodexReplay } from './history.ts'
+import { codexReplayKey, codexTurnInput, type CodexReplay } from './history.ts'
 import { CodexRunTranslator, type CodexOutcome } from './translate.ts'
 
 /** Provider route registered in the DSH model catalog. */
@@ -240,7 +240,7 @@ export class CodexAgentAdapter extends LlmAdapter {
     }
     turn.recorder.recoverInterrupted()
 
-    let input = codexTurnInput(options.messages, CODEX_AGENT_PROVIDER, cwd)
+    let input = codexTurnInput(options.messages, CODEX_AGENT_PROVIDER, cwd, true, turn.recorder.sessions())
     let outcome: CodexOutcome & { readonly steered?: boolean }
     try {
       try {
@@ -351,6 +351,10 @@ export class CodexAgentAdapter extends LlmAdapter {
       })
       const turnId = (started.turn as { id?: unknown } | undefined)?.id
       const activeTurn = typeof turnId === 'string' ? turnId : run.activeTurn
+      // Recorded up front: a turn the user stops never reaches the finish checkpoint.
+      if (activeTurn !== undefined) {
+        recorder.session(threadId, turn.cwd, input.resume === undefined ? null : codexReplayKey(input.resume), input.consumed, activeTurn)
+      }
       steer = (text) => {
         if (activeTurn === undefined || connection === undefined) return
         void connection.request('turn/steer', {

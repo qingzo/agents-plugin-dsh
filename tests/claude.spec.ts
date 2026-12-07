@@ -157,11 +157,14 @@ describe('turnInput', () => {
     it('continues the stopped session with only the new message', () => {
       const input = turnInput([...history, user('continue')], CLAUDE_AGENT_PROVIDER, '/w', true, [stoppedRun])
       expect(input).toEqual({
-        prompt: 'continue', images: [], consumed: ['u-continue'], stopped: true,
+        prompt: 'continue', images: [], consumed: ['u-continue'], stopped: true, stoppedRequest: 'plan',
         resume: { kind: 'claude-code-agent', version: 1, claudeSessionId: 's3', cwd: '/w' },
       })
-      expect(composePrompt(input)).toMatch(/^\[The user stopped your previous turn before you finished\. The work above is yours/)
-      expect(composePrompt(input).endsWith('continue')).toBe(true)
+      const prompt = composePrompt(input)
+      expect(prompt).toMatch(/^\[The user stopped your previous turn before you finished\. The work above in this conversation is yours/)
+      // Repeated in case the run was stopped before its request was stored.
+      expect(prompt).toContain('<stopped-request>\nplan\n</stopped-request>')
+      expect(prompt.endsWith('\n\ncontinue')).toBe(true)
     })
 
     it('follows a chain of stopped runs', () => {
@@ -169,6 +172,7 @@ describe('turnInput', () => {
       const input = turnInput([...history, user('continue'), user('go on')], CLAUDE_AGENT_PROVIDER, '/w', true, [stoppedRun, again])
       expect(input.resume?.claudeSessionId).toBe('s4')
       expect(input.prompt).toBe('go on')
+      expect(input.stoppedRequest).toBe('plan\n\ncontinue')
     })
 
     it('starts over from the checkpoint on a retry with no new message', () => {

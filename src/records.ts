@@ -94,8 +94,10 @@ export interface SessionRecord {
   readonly phase: 'start'
   readonly kind: 'session'
   readonly agent: string
-  /** The agent's own session id. */
+  /** The agent's own session id (a Codex thread). */
   readonly session: string
+  /** The run's turn in that session, for agents that fork at a turn (Codex). */
+  readonly turn?: string
   readonly cwd: string
   /** Identity of the checkpoint the run resumed from; null for a new session. */
   readonly base: string | null

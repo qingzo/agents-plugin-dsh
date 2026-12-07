@@ -53,10 +53,13 @@ export class ActivityRecorder {
   }
 
   /** Record the agent session this run writes to; repeating the same session writes nothing. */
-  session(session: string, cwd: string, base: string | null, consumed: readonly string[]): void {
+  session(session: string, cwd: string, base: string | null, consumed: readonly string[], turn?: string): void {
     if (this.recordedSession === session) return
     this.recordedSession = session
-    this.write({ v: 1, id: this.nextId('session'), phase: 'start', kind: 'session', agent: this.agent, session, cwd, base, consumed: [...consumed] })
+    this.write({
+      v: 1, id: this.nextId('session'), phase: 'start', kind: 'session', agent: this.agent,
+      session, ...(turn === undefined ? {} : { turn }), cwd, base, consumed: [...consumed],
+    })
   }
 
   grant(rules: readonly string[]): void {

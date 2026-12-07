@@ -111,11 +111,17 @@ export interface TurnInput<S extends Checkpoint = Checkpoint> {
   readonly resume?: S
   /** {@link resume} is a run the user stopped before it answered. */
   readonly stopped?: true
+  /**
+   * What the stopped run(s) were asked. Normally already in the resumed session,
+   * but a run stopped within seconds of starting may not have stored its request.
+   */
+  readonly stoppedRequest?: string
 }
 
 /** An agent session an earlier run reported, as {@link SessionRecord} stores it. */
 export interface RunSession {
   readonly session: string
+  readonly turn?: string
   readonly cwd: string
   readonly base: string | null
   readonly consumed: readonly string[]
@@ -209,7 +215,13 @@ export function turnInput<S extends Checkpoint>(
 
   if (continued !== undefined) {
     // The stopped run started from the same checkpoint, so its session already received any handoff.
-    return { prompt, images, consumed, resume: continued.resume, stopped: true }
+    const offered = messages.slice(lastAssistant + 1).filter(isUserAuthored)
+    const stoppedRequest = offered.slice(0, offered.length - continued.fresh.length)
+      .map(messageText).filter(text => text.length > 0).join('\n\n')
+    return {
+      prompt, images, consumed, resume: continued.resume, stopped: true,
+      ...(stoppedRequest.length === 0 ? {} : { stoppedRequest }),
+    }
   }
   // Without a checkpoint the CLI holds nothing; with one, only what happened after it
   // (a stopped turn, another model's answers) is missing from the CLI session.
@@ -229,7 +241,14 @@ export function turnInput<S extends Checkpoint>(
 export function composePrompt(input: TurnInput): string {
   const text = input.prompt.length > 0 ? input.prompt : '(continue)'
   const prompt = input.stopped === true
-    ? `[The user stopped your previous turn before you finished. The work above is yours; anything that was running was stopped.]\n\n${text}`
+    ? [
+        '[The user stopped your previous turn before you finished. The work above in this conversation is yours;',
+        'anything that was running was stopped. If that work is missing, the turn was stopped before it began.',
+        ...(input.stoppedRequest === undefined ? [] : ['The stopped turn was asked:', '<stopped-request>', input.stoppedRequest, '</stopped-request>']),
+        ']',
+        '',
+        text,
+      ].join('\n')
     : input.resume?.steered === true && input.handoff === undefined
       ? `[The user interrupted your previous work to send this message. Anything that was running was stopped.]\n\n${text}`
       : text
