@@ -27,21 +27,32 @@
 
 ## 安装
 
-仓库里已包含构建好的 `lib/`，clone 下来即可安装，不需要构建。先完全退出 DSH 桌面端，然后：
+在 DSH 的插件安装里直接填写仓库地址即可（仓库已包含构建好的 `lib/`，不需要构建）：
+
+```
+https://github.com/qingzo/agents-plugin-dsh.git
+```
+
+也可以用命令行，先完全退出 DSH 桌面端：
 
 ```sh
-git clone https://github.com/qingzo/agents-plugin-dsh.git agents-plugin-dsh
+dsh plugin --profile desktop add https://github.com/qingzo/agents-plugin-dsh.git
+```
+
+`dsh` 是 DSH 自带的命令行，Windows 上位于 `<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd`。装好后重启 DSH，在模型选择器 → 模型里选择 **Claude Code Agent (local)** 或 **Codex Agent (local)**。
+
+**更新**：安装会固定在当时的提交上，更新到最新版本需要再执行一次：
+
+```sh
+dsh plugin --profile desktop update agents-plugin-dsh
+```
+
+**开发**：想修改插件时，clone 仓库后按本地目录安装，改完 `git pull` / 重新构建即可生效：
+
+```sh
+git clone https://github.com/qingzo/agents-plugin-dsh.git
 dsh plugin --profile desktop add ./agents-plugin-dsh
 ```
-
-`dsh` 是 DSH 自带的命令行，Windows 上位于 `<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd`。安装时使用的是本地目录，之后更新只需要：
-
-```sh
-cd agents-plugin-dsh
-git pull
-```
-
-然后重启 DSH。在模型选择器 → 模型里选择 **Claude Code Agent (local)** 或 **Codex Agent (local)**。
 
 > 本插件依赖 DSH `0.2.2-rc.5` 的实验性插件接口，DSH 升级后可能需要更新插件。
 
