@@ -171,7 +171,9 @@ window.__ModuleLoader__.load({
       ".apd-thinking summary:hover{color:var(--dsw-alias-label-secondary)}",
       ".apd-thinking-text{white-space:pre-wrap;padding:4px 0 0 12px;font-size:12px;color:var(--dsw-alias-label-tertiary)}",
       ".apd-grant{margin:2px 0;font-size:12px;color:var(--dsw-alias-label-caption)}",
-      ".apd-note{display:flex;flex-direction:column;align-items:flex-start;min-width:0}",
+      // A left rule sets narration apart from the tool rows around it.
+      ".apd-note{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding-left:10px;"
+        + "border-left:2px solid var(--dsw-alias-border-l2)}",
       ".apd-note-body{align-self:stretch;min-width:0}",
       ".apd-note[data-clamped] .apd-note-body{max-height:" + NOTE_MAX_HEIGHT + "px;overflow:hidden;"
         + "-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}",
@@ -431,7 +433,7 @@ window.__ModuleLoader__.load({
         "data-agents-activity": d.kind === "tool" ? d.card : d.kind,
         "data-agents-status": d.status,
         className: nested ? "apd-nested" : undefined,
-        style: { margin: d.kind === "tool" ? "0" : "4px 0" },
+        style: { margin: d.kind === "tool" ? "0" : d.kind === "text" ? "8px 0" : "4px 0" },
       }, body);
     }
 
