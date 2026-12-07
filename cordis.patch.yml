@@ -1,0 +1,4 @@
+# Mount the native agent routes in any DSH profile that installs this bundle.
+- insert:
+    - id: agents-plugin-dsh
+      name: agents-plugin-dsh

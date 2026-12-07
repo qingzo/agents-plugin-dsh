@@ -1,0 +1,9 @@
+# Scratch-home overlay for headless Codex runs. Headless has no approver, so nothing asks.
+- id: agent-default-model
+  config:
+    provider: codex-agent
+    model: gpt-6.2-sol
+- id: agents-plugin-dsh
+  config:
+    codex:
+      permissionMode: bypassPermissions

@@ -1,0 +1,4 @@
+node_modules/
+*.log
+.DS_Store
+# lib/ is committed on purpose: installing from a clone needs no build step.

@@ -1,0 +1,5 @@
+# Scratch-home overlay for web end-to-end runs: native Claude agent with DSH approvals.
+- id: agent-default-model
+  config:
+    provider: claude-code-agent
+    model: claude-opus-5-5

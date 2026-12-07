@@ -1,0 +1,9 @@
+# Scratch-home overlay for headless end-to-end runs: route new sessions to the
+# native Claude agent. Headless has no approver, so this overlay skips prompts.
+- id: agent-default-model
+  config:
+    provider: claude-code-agent
+    model: claude-opus-5-5
+- id: agents-plugin-dsh
+  config:
+    permissionMode: bypassPermissions
