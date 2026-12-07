@@ -27,13 +27,23 @@
 
 ## 安装
 
-先完全退出 DSH 桌面端，然后：
+仓库里已包含构建好的 `lib/`，clone 下来即可安装，不需要构建。先完全退出 DSH 桌面端，然后：
 
 ```sh
-"D:\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add D:/dev/dsh-pulsh/agents-plugin-dsh
+git clone https://github.com/qingzo/agents-plugin-dsh.git agents-plugin-dsh
+dsh plugin --profile desktop add ./agents-plugin-dsh
 ```
 
-重新打开 DSH，在模型选择器 → 模型里选择。
+`dsh` 是 DSH 自带的命令行，Windows 上位于 `<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd`。安装时使用的是本地目录，之后更新只需要：
+
+```sh
+cd agents-plugin-dsh
+git pull
+```
+
+然后重启 DSH。在模型选择器 → 模型里选择 **Claude Code Agent (local)** 或 **Codex Agent (local)**。
+
+> 本插件依赖 DSH `0.2.2-rc.5` 的实验性插件接口，DSH 升级后可能需要更新插件。
 
 ## 访问模式
 
