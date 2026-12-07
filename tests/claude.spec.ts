@@ -82,7 +82,7 @@ describe('ClaudeRunTranslator', () => {
     run.handle(assistant([{ type: 'tool_use', id: 'task', name: 'Task', input: { description: 'explore' } }], 'a1'))
     run.handle(assistant([{ type: 'text', text: 'sub narration' }, { type: 'tool_use', id: 'n1', name: 'Grep', input: { pattern: 'x' } }], 'sub', 'task'))
     run.handle(result({ result: 'top answer' }))
-    expect(written.flatMap(record => record.phase === 'start' && record.kind !== 'grant' ? [record.parent] : []))
+    expect(written.flatMap(record => record.phase === 'start' && record.kind !== 'grant' && record.kind !== 'session' ? [record.parent] : []))
       .toEqual([undefined, 'task', 'task'])
     expect(run.result?.answer).toBe('top answer')
   })
@@ -114,12 +114,12 @@ const checkpoint = replayEnvelope({ kind: 'claude-code-agent', version: 1, claud
 describe('turnInput', () => {
   it('sends only user-authored messages of a first turn, dropping harness reminders', () => {
     expect(turnInput([system, user('fix the bug'), user('<system-reminder>ctx', 'context')], CLAUDE_AGENT_PROVIDER, '/w'))
-      .toEqual({ prompt: 'fix the bug', images: [] })
+      .toEqual({ prompt: 'fix the bug', images: [], consumed: ['u-fix the bug'] })
   })
 
   it('resumes from the checkpoint on the latest assistant message', () => {
     const input = turnInput([system, user('one'), reply('done', CLAUDE_AGENT_PROVIDER, checkpoint), user('two')], CLAUDE_AGENT_PROVIDER, '/w')
-    expect(input).toEqual({ prompt: 'two', images: [], resume: checkpoint.response })
+    expect(input).toEqual({ prompt: 'two', images: [], consumed: ['u-two'], resume: checkpoint.response })
   })
 
   it('hands off history when the last answer came from another model', () => {
@@ -147,6 +147,62 @@ describe('turnInput', () => {
     const messages = [user('one'), reply('done', CLAUDE_AGENT_PROVIDER, checkpoint), user('two')]
     expect(turnInput(messages, CLAUDE_AGENT_PROVIDER, '/other').resume).toBeUndefined()
     expect(turnInput(messages, CLAUDE_AGENT_PROVIDER, '/w', false).handoff).toContain('Assistant:\ndone')
+  })
+
+  describe('after a stopped run', () => {
+    // Turn 2 answered; turn 3 ("plan") was stopped after Claude forked session s3 from turn 2.
+    const history = [system, user('one'), reply('done', CLAUDE_AGENT_PROVIDER, checkpoint), user('plan'), user('<system-reminder>ctx', 'context')]
+    const stoppedRun = { session: 's3', cwd: '/w', base: 'c1@u9', consumed: ['u-plan'] }
+
+    it('continues the stopped session with only the new message', () => {
+      const input = turnInput([...history, user('continue')], CLAUDE_AGENT_PROVIDER, '/w', true, [stoppedRun])
+      expect(input).toEqual({
+        prompt: 'continue', images: [], consumed: ['u-continue'], stopped: true,
+        resume: { kind: 'claude-code-agent', version: 1, claudeSessionId: 's3', cwd: '/w' },
+      })
+      expect(composePrompt(input)).toMatch(/^\[The user stopped your previous turn before you finished\. The work above is yours/)
+      expect(composePrompt(input).endsWith('continue')).toBe(true)
+    })
+
+    it('follows a chain of stopped runs', () => {
+      const again = { session: 's4', cwd: '/w', base: 's3@', consumed: ['u-continue'] }
+      const input = turnInput([...history, user('continue'), user('go on')], CLAUDE_AGENT_PROVIDER, '/w', true, [stoppedRun, again])
+      expect(input.resume?.claudeSessionId).toBe('s4')
+      expect(input.prompt).toBe('go on')
+    })
+
+    it('starts over from the checkpoint on a retry with no new message', () => {
+      const input = turnInput(history, CLAUDE_AGENT_PROVIDER, '/w', true, [stoppedRun])
+      expect(input.resume).toEqual(checkpoint.response)
+      expect(input.stopped).toBeUndefined()
+      expect(input.prompt).toBe('plan')
+    })
+
+    it('ignores a run from another checkpoint, an edited message or another directory', () => {
+      const next = [...history, user('continue')]
+      for (const run of [
+        { ...stoppedRun, base: 'c0@u1' },
+        { ...stoppedRun, consumed: ['u-edited plan'] },
+        { ...stoppedRun, cwd: '/other' },
+      ]) {
+        const input = turnInput(next, CLAUDE_AGENT_PROVIDER, '/w', true, [run])
+        expect(input.resume).toEqual(checkpoint.response)
+        expect(input.prompt).toBe('plan\n\ncontinue')
+      }
+    })
+
+    it('does not continue when resume is disabled', () => {
+      const input = turnInput([...history, user('continue')], CLAUDE_AGENT_PROVIDER, '/w', false, [stoppedRun])
+      expect(input.resume).toBeUndefined()
+      expect(input.stopped).toBeUndefined()
+    })
+
+    it('continues a stopped first turn that had no checkpoint', () => {
+      const first = { session: 's1', cwd: '/w', base: null, consumed: ['u-plan'] }
+      const input = turnInput([system, user('plan'), user('continue')], CLAUDE_AGENT_PROVIDER, '/w', true, [first])
+      expect(input.resume?.claudeSessionId).toBe('s1')
+      expect(input.prompt).toBe('continue')
+    })
   })
 
   it('renders auxiliary requests with their system prompt', () => {

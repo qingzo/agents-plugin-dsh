@@ -76,6 +76,20 @@ describe('ActivityRecorder', () => {
     expect(sink.written.at(-1)).toEqual({ v: 1, id: 't2', phase: 'end', status: 'interrupted' })
   })
 
+  it('records each agent session a run reports once, readable by later runs of the same agent', () => {
+    const sink = memorySink()
+    const recorder = new ActivityRecorder(sink, 'claude', 'run')
+    recorder.session('s1', '/w', 'c1@u9', ['m1'])
+    recorder.session('s1', '/w', 'c1@u9', ['m1'])
+    recorder.session('s2', '/w', null, ['m1'])
+    expect(new ActivityRecorder(sink, 'claude', 'next').sessions()).toMatchObject([
+      { session: 's1', cwd: '/w', base: 'c1@u9', consumed: ['m1'] },
+      { session: 's2', cwd: '/w', base: null, consumed: ['m1'] },
+    ])
+    expect(new ActivityRecorder(sink, 'codex', 'next').sessions()).toEqual([])
+    expect(openToolIds(sink.records())).toEqual([])
+  })
+
   it('ignores duplicate starts and ends', () => {
     const sink = memorySink()
     const recorder = new ActivityRecorder(sink, 'claude', 'run')

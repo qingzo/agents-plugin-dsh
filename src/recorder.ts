@@ -3,8 +3,10 @@
 import {
   grantedRules,
   openToolIds,
+  sessionRecords,
   type ActivityRecord,
   type ActivityStatus,
+  type SessionRecord,
   type ToolPresentation,
 } from './records.ts'
 
@@ -20,6 +22,7 @@ export const NULL_SINK: RecordSink = { append: () => {}, records: () => [] }
 export class ActivityRecorder {
   private readonly open = new Set<string>()
   private notes = 0
+  private recordedSession: string | undefined
   private failure: unknown
 
   constructor(
@@ -42,6 +45,18 @@ export class ActivityRecorder {
   /** Rules the user granted with "always allow" earlier in this session. */
   grants(): string[] {
     return grantedRules(this.read(), this.agent)
+  }
+
+  /** Agent sessions earlier runs in this DSH session reported, in log order. */
+  sessions(): SessionRecord[] {
+    return sessionRecords(this.read(), this.agent)
+  }
+
+  /** Record the agent session this run writes to; repeating the same session writes nothing. */
+  session(session: string, cwd: string, base: string | null, consumed: readonly string[]): void {
+    if (this.recordedSession === session) return
+    this.recordedSession = session
+    this.write({ v: 1, id: this.nextId('session'), phase: 'start', kind: 'session', agent: this.agent, session, cwd, base, consumed: [...consumed] })
   }
 
   grant(rules: readonly string[]): void {

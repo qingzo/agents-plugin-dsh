@@ -41,6 +41,8 @@ window.__ModuleLoader__.load({
         if (event.type !== RECORD) return null;
         var d = event.data;
         if (!d || d.v !== 1 || typeof d.id !== "string") return null;
+        // Agent session bookkeeping for continuing stopped runs; nothing to draw.
+        if (d.kind === "session") return null;
         return { id: d.id, role: d.phase === "start" ? "start" : "update" };
       },
       start: function (_context, match) {

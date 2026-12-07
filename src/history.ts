@@ -103,10 +103,68 @@ export interface TurnInput<S extends Checkpoint = Checkpoint> {
   readonly prompt: string
   /** Images attached to the new message(s), sent to the CLI as image blocks. */
   readonly images: readonly ImageAttachmentRef[]
+  /** Ids of the DSH messages that make up {@link prompt}. */
+  readonly consumed: readonly string[]
   /** Earlier conversation the CLI session does not hold, rendered as a transcript. */
   readonly handoff?: string
   /** Checkpoint to fork from, when the CLI session already holds the earlier turns. */
   readonly resume?: S
+  /** {@link resume} is a run the user stopped before it answered. */
+  readonly stopped?: true
+}
+
+/** An agent session an earlier run reported, as {@link SessionRecord} stores it. */
+export interface RunSession {
+  readonly session: string
+  readonly cwd: string
+  readonly base: string | null
+  readonly consumed: readonly string[]
+}
+
+/** How a route continues runs that were stopped before they answered. */
+export interface StoppedRuns<S extends Checkpoint> {
+  /** Sessions earlier runs reported, in log order. */
+  readonly runs: readonly RunSession[]
+  /** Identity of a checkpoint, compared with {@link RunSession.base}. */
+  key(state: S): string
+  /** The checkpoint that continues a run's session from where it stopped. */
+  resume(run: RunSession): S
+}
+
+function messageId(message: RequestMessage): string | undefined {
+  return typeof message.id === 'string' ? message.id : undefined
+}
+
+/**
+ * Follow runs the user stopped. A stopped run leaves no assistant message, so DSH
+ * still offers its input as new; when a run started from this exact checkpoint
+ * with exactly these first messages, its session already holds them and the work
+ * done on them. Only a turn that adds input continues it: with nothing new, the
+ * user is retrying, and the retry starts over from the checkpoint.
+ */
+function continueStopped<S extends Checkpoint>(
+  resume: S | undefined,
+  fresh: readonly RequestMessage[],
+  cwd: string,
+  stopped: StoppedRuns<S>,
+): { readonly resume: S; readonly fresh: readonly RequestMessage[] } | undefined {
+  let state = resume
+  let rest = fresh
+  let continued = false
+  for (;;) {
+    const base = state === undefined ? null : stopped.key(state)
+    const head = rest
+    const run = [...stopped.runs].reverse().find(candidate => candidate.base === base
+      && candidate.cwd === cwd
+      && candidate.consumed.length > 0
+      && candidate.consumed.length < head.length
+      && candidate.consumed.every((id, index) => messageId(head[index] as RequestMessage) === id))
+    if (run === undefined) break
+    state = stopped.resume(run)
+    rest = rest.slice(run.consumed.length)
+    continued = true
+  }
+  return continued && state !== undefined ? { resume: state, fresh: rest } : undefined
 }
 
 /**
@@ -116,6 +174,7 @@ export interface TurnInput<S extends Checkpoint = Checkpoint> {
  * @param cwd - the session working directory.
  * @param parse - reads this route's checkpoint from a stored replay envelope.
  * @param allowResume - false forces a handoff, used when the stored CLI session cannot be resumed.
+ * @param stopped - runs to continue when the user stopped them before they answered.
  */
 export function turnInput<S extends Checkpoint>(
   messages: readonly RequestMessage[],
@@ -123,6 +182,7 @@ export function turnInput<S extends Checkpoint>(
   cwd: string,
   parse: (replayState: unknown) => S | undefined,
   allowResume = true,
+  stopped?: StoppedRuns<S>,
 ): TurnInput<S> {
   const checkpoint = latestCheckpoint(messages, provider, parse)
   let lastAssistant = -1
@@ -132,7 +192,10 @@ export function turnInput<S extends Checkpoint>(
       break
     }
   }
-  const fresh = messages.slice(lastAssistant + 1).filter(isUserAuthored)
+  const resume = allowResume && checkpoint !== undefined && checkpoint.state.cwd === cwd ? checkpoint : undefined
+  let fresh = messages.slice(lastAssistant + 1).filter(isUserAuthored)
+  const continued = allowResume && stopped !== undefined ? continueStopped(resume?.state, fresh, cwd, stopped) : undefined
+  if (continued !== undefined) fresh = [...continued.fresh]
   const images: ImageAttachmentRef[] = []
   const prompt = fresh.map(message => message.content.map((block) => {
     const content = block as ContentBlock
@@ -142,8 +205,12 @@ export function turnInput<S extends Checkpoint>(
     images.push(content.attachment)
     return ''
   }).filter(text => text.length > 0).join('\n')).filter(text => text.length > 0).join('\n\n')
+  const consumed = fresh.map(messageId).filter((id): id is string => id !== undefined)
 
-  const resume = allowResume && checkpoint !== undefined && checkpoint.state.cwd === cwd ? checkpoint : undefined
+  if (continued !== undefined) {
+    // The stopped run started from the same checkpoint, so its session already received any handoff.
+    return { prompt, images, consumed, resume: continued.resume, stopped: true }
+  }
   // Without a checkpoint the CLI holds nothing; with one, only what happened after it
   // (a stopped turn, another model's answers) is missing from the CLI session.
   const missing = messages.slice(resume === undefined ? 0 : resume.index + 1, lastAssistant + 1)
@@ -152,6 +219,7 @@ export function turnInput<S extends Checkpoint>(
   return {
     prompt,
     images,
+    consumed,
     ...(resume === undefined ? {} : { resume: resume.state }),
     ...(missing.length === 0 ? {} : { handoff: missing.join('\n\n') }),
   }
@@ -160,9 +228,11 @@ export function turnInput<S extends Checkpoint>(
 /** Compose the CLI prompt, prefixing a handoff transcript when the session is new. */
 export function composePrompt(input: TurnInput): string {
   const text = input.prompt.length > 0 ? input.prompt : '(continue)'
-  const prompt = input.resume?.steered === true && input.handoff === undefined
-    ? `[The user interrupted your previous work to send this message. Anything that was running was stopped.]\n\n${text}`
-    : text
+  const prompt = input.stopped === true
+    ? `[The user stopped your previous turn before you finished. The work above is yours; anything that was running was stopped.]\n\n${text}`
+    : input.resume?.steered === true && input.handoff === undefined
+      ? `[The user interrupted your previous work to send this message. Anything that was running was stopped.]\n\n${text}`
+      : text
   if (input.handoff === undefined) return prompt
   return [
     '<previous-conversation>',

@@ -216,7 +216,7 @@ describe('codex checkpoints', () => {
       { role: 'assistant', id: 'a1', source: { kind: 'model', provider: CODEX_AGENT_PROVIDER, model: 'm', replayState: checkpoint }, content: [{ type: 'text', text: 'done' }] },
       { role: 'user', id: 'u2', source: { kind: 'user' }, content: [{ type: 'text', text: 'two' }] },
     ] as unknown as RequestMessage[]
-    expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w')).toEqual({ prompt: 'two', images: [], resume: checkpoint.response })
+    expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w')).toEqual({ prompt: 'two', images: [], consumed: ['u2'], resume: checkpoint.response })
     expect(codexTurnInput(messages, CODEX_AGENT_PROVIDER, '/w', false).handoff).toContain('Assistant:\ndone')
   })
 })

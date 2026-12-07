@@ -35,7 +35,7 @@ import {
 import { ActivityRecorder } from '../recorder.ts'
 import type { ClipLimits } from '../records.ts'
 import { createCanUseTool } from './approval.ts'
-import { composePrompt, renderAuxiliary, replayEnvelope, turnInput, type TurnInput } from './history.ts'
+import { composePrompt, renderAuxiliary, replayEnvelope, replayKey, turnInput, type TurnInput } from './history.ts'
 import { assertRelayConfig, relayEnvironment, resolveRelay, type RelayConfig, type RelaySettings } from './relay.ts'
 import { readUserSettingsEnv } from './settings.ts'
 import { createSubprocessSpawner, type DshSpawner } from './spawn.ts'
@@ -235,7 +235,7 @@ export class ClaudeAgentAdapter extends LlmAdapter {
     }
     turn.recorder.recoverInterrupted()
 
-    let input = turnInput(options.messages, CLAUDE_AGENT_PROVIDER, cwd)
+    let input = turnInput(options.messages, CLAUDE_AGENT_PROVIDER, cwd, true, turn.recorder.sessions())
     let outcome: RunOutcome
     const recorder = turn.recorder
     try {
@@ -365,6 +365,10 @@ export class ClaudeAgentAdapter extends LlmAdapter {
       })
       try {
         for await (const message of q as AsyncIterable<SDKMessage>) {
+          // Recorded up front: a run the user stops never reaches the finish checkpoint.
+          if (message.type === 'system' && message.subtype === 'init') {
+            recorder.session(message.session_id, cwd, input.resume === undefined ? null : replayKey(input.resume), input.consumed)
+          }
           translator.handle(message)
           if (message.type === 'result') release()
         }

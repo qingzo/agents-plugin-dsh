@@ -83,7 +83,27 @@ export interface GrantRecord {
   readonly rules: readonly string[]
 }
 
-export type ActivityRecord = ToolStartRecord | ToolEndRecord | NoteRecord | NoteDeltaRecord | GrantRecord
+/**
+ * The agent session a run writes to, recorded as soon as the agent reports it.
+ * A stopped run leaves no assistant message and so no checkpoint; this record is
+ * how the next turn finds the work it did.
+ */
+export interface SessionRecord {
+  readonly v: 1
+  readonly id: string
+  readonly phase: 'start'
+  readonly kind: 'session'
+  readonly agent: string
+  /** The agent's own session id. */
+  readonly session: string
+  readonly cwd: string
+  /** Identity of the checkpoint the run resumed from; null for a new session. */
+  readonly base: string | null
+  /** Ids of the DSH user messages the run was given. */
+  readonly consumed: readonly string[]
+}
+
+export type ActivityRecord = ToolStartRecord | ToolEndRecord | NoteRecord | NoteDeltaRecord | GrantRecord | SessionRecord
 
 /** Size limits applied before anything enters the session log. */
 export interface ClipLimits {
@@ -274,6 +294,17 @@ export function grantedRules(records: readonly ActivityRecord[], agent: string):
     }
   }
   return [...rules]
+}
+
+/**
+ * Collect the agent sessions runs reported in a session log.
+ * @param records - this plugin's records in log order.
+ */
+export function sessionRecords(records: readonly ActivityRecord[], agent: string): SessionRecord[] {
+  return records.filter((record): record is SessionRecord => {
+    if (record.phase !== 'start' || record.kind !== 'session' || record.agent !== agent) return false
+    return typeof record.session === 'string' && typeof record.cwd === 'string' && Array.isArray(record.consumed)
+  })
 }
 
 /** Narrow an untrusted record payload read back from the log. */

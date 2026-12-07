@@ -5,6 +5,8 @@ import {
   envelopeResponse,
   turnInput as genericTurnInput,
   type Checkpoint,
+  type RunSession,
+  type StoppedRuns,
   type TurnInput as GenericTurnInput,
 } from '../history.ts'
 
@@ -39,15 +41,28 @@ export function replayOf(value: unknown): ClaudeAgentReplay | undefined {
   }
 }
 
+/** Identity of the point a run resumes from, recorded as a run's `base`. */
+export function replayKey(state: ClaudeAgentReplay): string {
+  return `${state.claudeSessionId}@${state.assistantUuid ?? ''}`
+}
+
 /**
  * Split DSH's request history into the new user input and the Claude session to resume.
  * @param allowResume - false forces a handoff, used when the stored session cannot be resumed.
+ * @param runs - Claude sessions earlier runs reported, so a stopped run can be continued.
  */
 export function turnInput(
   messages: readonly RequestMessage[],
   provider: string,
   cwd: string,
   allowResume = true,
+  runs: readonly RunSession[] = [],
 ): TurnInput {
-  return genericTurnInput(messages, provider, cwd, replayOf, allowResume)
+  const stopped: StoppedRuns<ClaudeAgentReplay> = {
+    runs,
+    key: replayKey,
+    // No assistantUuid: a stopped session continues from its end, with all the work it did.
+    resume: run => ({ kind: 'claude-code-agent', version: 1, claudeSessionId: run.session, cwd: run.cwd }),
+  }
+  return genericTurnInput(messages, provider, cwd, replayOf, allowResume, stopped)
 }
